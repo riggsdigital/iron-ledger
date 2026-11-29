@@ -305,6 +305,7 @@ const LIB_SRC=[
 'bulgarian|Bulgarian Split Squat|Quads|Glutes|Kettlebell|wr|u|5',
 'kbrdl|Kettlebell Romanian Deadlift|Hamstrings|Glutes,Back|Kettlebell|wr||5',
 'kbdeadlift|Double KB Deadlift|Hamstrings|Glutes,Back|Kettlebell|wr||5',
+'farmwalk|Farmer’s Walk|Full body|Forearms,Core,Shoulders|Kettlebell|dur||5',
 'glutebridge|Glute Bridge|Glutes|Hamstrings|Kettlebell|wr||5',
 'hipthrust|Hip Thrust|Glutes|Hamstrings|Kettlebell|wr||5',
 'kbswing|Kettlebell Swing|Glutes|Hamstrings,Back,Core|Kettlebell|wr||5',
@@ -532,7 +533,7 @@ function setTxt(ex,s){
     case 'wr':return fw(s.w)+'×'+(s.r==null?'–':s.r);
     case 'bwx':return (s.w?'+'+fw(s.w):'BW')+'×'+(s.r==null?'–':s.r);
     case 'bw':return (s.r==null?'–':s.r)+' reps';
-    case 'dur':return (s.s==null?'–':s.s)+' s';
+    case 'dur':return (ex.xid==='farmwalk'&&s.w!=null?fw(s.w)+' '+unit()+' · ':'')+(s.s==null?'–':s.s)+' s';
     case 'band':return 'L'+fw(s.w)+'×'+(s.r==null?'–':s.r);
   }
   return '';
@@ -875,7 +876,7 @@ function loadingView(){return '<div class="loading"><div class="spin"></div><p>O
 function homeView(){
   const now=Date.now(),wk=weekStart(now),tw=S.workouts.filter(w=>w.start>=wk),goal=S.settings.goal||3,streak=weekStreak();
   const days=[0,1,2,3,4,5,6].map(i=>{const d=addDays(wk,i);const n=tw.filter(w=>startOfDay(w.start)===d).length;return '<div class="wd'+(n?' on':'')+(d===startOfDay(now)?' today':'')+'"><i>'+(n?ic('check',13):'')+'</i><span>'+'MTWTFSS'[i]+'</span></div>';}).join('');
-  const banner=S.cur&&S.curNew?'<button class="banner" data-act="resume"><span><b>Workout in progress</b><small id="bn-clock">'+clock((now-S.cur.start)/1000)+' · '+esc(S.cur.title||'Untitled')+'</small></span><span class="go">Resume '+ic('right',16)+'</span></button>':'';
+  const banner=S.cur&&S.curNew?'<button class="banner" data-act="resume"><span><b>'+(S.cur.past?'Past workout draft':'Workout in progress')+'</b><small id="bn-clock">'+(S.cur.past?dShort(S.cur.start):clock((now-S.cur.start)/1000))+' · '+esc(S.cur.title||'Untitled')+'</small></span><span class="go">Resume '+ic('right',16)+'</span></button>':'';
   const nr=nextRoutine();
   let next='';
   if(nr){
@@ -901,6 +902,7 @@ function homeView(){
    +'<section class="blk week"><div class="row between"><div><span class="big">'+tw.length+'</span><span class="of"> of '+goal+' this week</span></div>'+(streak?'<span class="streak">'+ic('flame',15)+' '+streak+' week streak</span>':'<span class="muted small">Streak starts at '+goal+' a week</span>')+'</div><div class="wdays">'+days+'</div></section>'
    +next
    +'<div class="row gap"><button class="btn sec grow" data-act="startempty">'+ic('plus',18)+' Empty workout</button><button class="btn sec grow" data-act="rnew">'+ic('plus',18)+' New routine</button></div>'
+   +'<button class="btn ghost wide" data-act="logpast">'+ic('hist',18)+' Log a past workout</button>'
    +'<section class="blk"><h2>Routines</h2>'+(rl||'<p class="muted">No routines yet.</p>')+'</section>'
    +(recent?'<section class="blk"><h2>Recent</h2>'+recent+'</section>':'');
 }
@@ -917,7 +919,9 @@ function historyView(){
     body=items.map(w=>{const d=new Date(w.start),m=MON[d.getMonth()]+' '+d.getFullYear();let head='';if(m!==cur){cur=m;const n=S.workouts.filter(x=>{const e=new Date(x.start);return e.getMonth()===d.getMonth()&&e.getFullYear()===d.getFullYear();}).length;head='<h3 class="mh">'+m+'<small>'+n+' workout'+(n>1?'s':'')+'</small></h3>';}return head+wcard(w);}).join('');
     if(S.sorted.length>h.limit)body+='<button class="btn sec wide" data-act="hmore">Show more</button>';
   }
-  return '<header class="top"><div><div class="kicker">'+S.workouts.length+' logged</div><h1>History</h1></div>'+seg+'</header>'+body;
+  return '<header class="top"><div><div class="kicker">'+S.workouts.length+' logged</div><h1>History</h1></div>'+seg+'</header>'
+   +'<button class="btn wide" data-act="logpast">'+ic('plus',18)+' Log a past workout</button>'
+   +'<p class="muted small">Forgot to log a session? Add its exercises and choose the original date and time when saving.</p>'+body;
 }
 function calView(){
   const h=S.hist,n=new Date();
@@ -1067,7 +1071,7 @@ function colHeads(ex){
     case 'bwx':return ['+'+u,'Reps'];
     case 'band':return ['Band','Reps'];
     case 'bw':return ['Reps'];
-    case 'dur':return ['Seconds'];
+    case 'dur':return ex.xid==='farmwalk'?[unit(),'Seconds']:['Seconds'];
   }
   return [];
 }
@@ -1079,6 +1083,7 @@ function setRow(ex,xi,s,si,pv){
   if(t==='wr'||t==='bwx'||t==='band'){
     cells=inp('w',p&&p.w!=null?p.w:(t==='bwx'?'BW':''),t==='band'?'Band level':'Weight')+inp('r',repPh,'Reps');cols+=' 64px 56px';
   }else if(t==='bw'){cells=inp('r',repPh,'Reps');cols+=' 76px';}
+  else if(t==='dur'&&ex.xid==='farmwalk'){cells=inp('w',p&&p.w!=null?p.w:'','Combined load')+inp('s',s.ph!=null?s.ph:(p&&p.s!=null?p.s:''),'Seconds');cols+=' 64px 56px';}
   else{
     const run=S.sw&&S.sw.xi===xi&&S.sw.si===si;
     cells='<div class="durc">'+inp('s',s.ph!=null?s.ph:(p&&p.s!=null?p.s:''),'Seconds')+'<button class="swb'+(run?' on':'')+'" data-act="sw" data-xi="'+xi+'" data-si="'+si+'" aria-label="'+(run?'Stop stopwatch':'Start stopwatch')+'">'+(run?'<span id="sw-lbl">0</span>':ic('timer',16))+'</button></div>';cols+=' 112px';
@@ -1110,8 +1115,8 @@ function exBlock(ex,xi){
 function workoutScreen(){
   const c=S.cur;if(!c)return '';
   const nw=S.curNew;
-  return '<div class="topbar"><button class="iconbtn" data-act="minimize" aria-label="'+(nw?'Minimize workout':'Close without saving')+'">'+ic('down',22)+'</button><div class="tb-mid"><div class="tb-clock" id="el-clock">'+(nw?clock((Date.now()-c.start)/1000):'Editing')+'</div><div class="tb-sub" id="live-sub">'+esc(liveStats())+'</div></div>'+(nw?'<button class="iconbtn" data-act="cancelw" aria-label="Cancel workout">'+ic('x',22)+'</button>':'')+'<button class="btn sm" data-act="finish">'+(nw?'Finish':'Save')+'</button></div>'
-   +'<div class="sbody"><input class="title-in" id="w-title" data-in="cur.title" value="'+esc(c.title)+'" placeholder="Workout name" aria-label="Workout name">'
+  return '<div class="topbar"><button class="iconbtn" data-act="minimize" aria-label="'+(nw?'Minimize workout':'Close without saving')+'">'+ic('down',22)+'</button><div class="tb-mid"><div class="tb-clock" id="el-clock">'+(nw?(c.past?'Past workout':clock((Date.now()-c.start)/1000)):'Editing')+'</div><div class="tb-sub" id="live-sub">'+esc(liveStats())+'</div></div>'+(nw?'<button class="iconbtn" data-act="cancelw" aria-label="Cancel workout">'+ic('x',22)+'</button>':'')+'<button class="btn sm" data-act="finish">'+(nw?'Finish':'Save')+'</button></div>'
+   +'<div class="sbody">'+(c.past?'<p class="muted small">Backdated entry · '+dLong(c.start)+' · Enter sets as completed. You can adjust the date, start time and total minutes when saving.</p>':'')+'<input class="title-in" id="w-title"  data-in="cur.title" value="'+esc(c.title)+'" placeholder="Workout name" aria-label="Workout name">'
    +(c.rnote?'<details class="rnote"><summary>Routine notes</summary><p>'+esc(c.rnote)+'</p></details>':'')
    +c.exs.map(exBlock).join('')
    +'<button class="btn sec wide" data-act="addex">'+ic('plus',18)+' Add exercise</button>'
@@ -1351,8 +1356,8 @@ function tickRest(){
 setInterval(()=>{
   tickRest();
   if(S.cur&&S.curNew){
-    const e=$('#el-clock');if(e)e.textContent=clock((Date.now()-S.cur.start)/1000);
-    const b=$('#bn-clock');if(b)b.textContent=clock((Date.now()-S.cur.start)/1000)+' · '+(S.cur.title||'Untitled');
+    const e=$('#el-clock');if(e&&!S.cur.past)e.textContent=clock((Date.now()-S.cur.start)/1000);
+    const b=$('#bn-clock');if(b&&!S.cur.past)b.textContent=clock((Date.now()-S.cur.start)/1000)+' · '+(S.cur.title||'Untitled');
   }
   if(S.sw){const l=$('#sw-lbl');if(l)l.textContent=Math.round((Date.now()-S.sw.t0)/1000);}
 },250);
@@ -1405,7 +1410,7 @@ function addExercisesTo(target,ids,replaceXi){
     if(replaceXi!=null){
       const old=S.cur.exs[replaceXi],d=exOf(ids[0]);if(!d)return;
       S.cur.exs[replaceXi]=mkEx(d,{sets:old.sets.length,rest:old.rest,rmin:old.rmin,rmax:old.rmax,ss:old.ss,note:old.note});
-    }else ids.forEach(id=>{const d=exOf(id);if(d)S.cur.exs.push(mkEx(d,{sets:3}));});
+    }else ids.forEach(id=>{const d=exOf(id);if(d){const x=mkEx(d,{sets:3,note:id==='farmwalk'?'Record kettlebell weight(s), distance, or other details here.':''});if(id==='farmwalk'&&S.cur.past)x.sets.forEach(s=>{s.s=60;});S.cur.exs.push(x);}});
     saveActive();
   }else if(target==='rd'){
     ids.forEach(id=>{const d=exOf(id);if(!d)return;const rr=d.type==='band'?[12,15]:d.type==='dur'?[20,40]:[8,12];S.rd.exs.push({xid:id,sets:3,rmin:rr[0],rmax:rr[1],rest:null,note:'',ss:null});});
@@ -1421,7 +1426,7 @@ function finalizeFromSheet(){
     ex.sets.forEach(s=>{delete s.ph;s.done=true;});
     delete ex.noteOn;delete ex.hint;delete ex.hk;return ex;
   }).filter(ex=>ex.sets.length);
-  delete w.rnote;
+  delete w.rnote;delete w.past;
   return w;
 }
 
@@ -1452,6 +1457,12 @@ const ACT={
   if(S.cur&&S.curNew){openWorkout();toast('Finish or cancel the current workout first');return;}
   beginCur(newCur(defaultTitle(Date.now()),null),true);
  },
+ logpast(){
+  if(S.cur&&S.curNew){openWorkout();toast('Finish or cancel the current workout first');return;}
+  const then=addDays(Date.now(),-1),c=newCur('Past workout',null);
+  c.start=then;c.past=true;
+  beginCur(c,true);
+ },
  rstart(el){
   const r=S.routines.find(x=>x.id===el.dataset.id);if(!r)return;
   if(S.cur&&S.curNew){openWorkout();toast('Finish or cancel the current workout first');return;}
@@ -1476,7 +1487,7 @@ const ACT={
     if(ex.ty==='dur'){if(s.s==null&&s.ph!=null)s.s=s.ph;if(!s.s){toast('Enter the seconds first');return;}}
     else{if(s.r==null)s.r=s.ph!=null?s.ph:(ps&&ps.r!=null?ps.r:null);if(!s.r){toast('Enter reps first');return;}}
     if(s.w==null&&ps&&ps.w!=null&&ex.ty!=='bw'&&ex.ty!=='dur')s.w=ps.w;
-    const before=prFlags(c);s.done=true;recomputePRs(c);announcePR(c,before);startRest(ex,s,xi);
+    const before=prFlags(c);s.done=true;recomputePRs(c);if(!c.past){announcePR(c,before);startRest(ex,s,xi);}
   }
   saveActive();render();
  },
@@ -1511,10 +1522,13 @@ const ACT={
  explate(){const ex=S.cur.exs[S.sheet.xi],f=ex.sets.find(s=>s.t!=='w'&&s.w);S.sheet={t:'plate',target:f?f.w:null};render();},
  finish(){
   const c=S.cur;
-  S.sheet={t:'finish',date:ymd(c.start),time:hm(c.start),mins:S.curNew?Math.max(1,Math.round((Date.now()-c.start)/60000)):Math.max(1,Math.round(((c.end||c.start)-c.start)/60000))};
+  S.sheet={t:'finish',date:ymd(c.start),time:hm(c.start),mins:c.past?10:(S.curNew?Math.max(1,Math.round((Date.now()-c.start)/60000)):Math.max(1,Math.round(((c.end||c.start)-c.start)/60000)))};
   render();
  },
  finishsave(){
+  const start=parseDT(S.sheet.date,S.sheet.time);
+  if(!start||start>Date.now()+60000){toast('Choose a valid workout date and time that is not in the future','bad');return;}
+  if(!Number.isFinite(S.sheet.mins)||S.sheet.mins<=0||S.sheet.mins>1440){toast('Enter a workout duration between 1 and 1440 minutes','bad');return;}
   const w=finalizeFromSheet();
   if(!w.exs.length){toast('Complete at least one set first');return;}
   if(!w.title)w.title=defaultTitle(w.start);
