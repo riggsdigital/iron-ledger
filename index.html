@@ -1083,7 +1083,10 @@ function setRow(ex,xi,s,si,pv){
   if(t==='wr'||t==='bwx'||t==='band'){
     cells=inp('w',p&&p.w!=null?p.w:(t==='bwx'?'BW':''),t==='band'?'Band level':'Weight')+inp('r',repPh,'Reps');cols+=' 64px 56px';
   }else if(t==='bw'){cells=inp('r',repPh,'Reps');cols+=' 76px';}
-  else if(t==='dur'&&ex.xid==='farmwalk'){cells=inp('w',p&&p.w!=null?p.w:'','Combined load')+inp('s',s.ph!=null?s.ph:(p&&p.s!=null?p.s:''),'Seconds');cols+=' 64px 56px';}
+  else if(t==='dur'&&ex.xid==='farmwalk'){
+    const run=S.sw&&S.sw.xi===xi&&S.sw.si===si;
+    cells=inp('w',p&&p.w!=null?p.w:'','Combined load')+'<div class="durc">'+inp('s',s.ph!=null?s.ph:(p&&p.s!=null?p.s:''),'Seconds')+'<button class="swb'+(run?' on':'')+'" data-act="sw" data-xi="'+xi+'" data-si="'+si+'" aria-label="'+(run?'Stop Farmer’s Walk timer':'Start Farmer’s Walk timer')+'">'+(run?'<span id="sw-lbl">'+Math.round((Date.now()-S.sw.t0)/1000)+'</span>':ic('timer',16))+'</button></div>';cols+=' 64px minmax(112px,1fr)';
+  }
   else{
     const run=S.sw&&S.sw.xi===xi&&S.sw.si===si;
     cells='<div class="durc">'+inp('s',s.ph!=null?s.ph:(p&&p.s!=null?p.s:''),'Seconds')+'<button class="swb'+(run?' on':'')+'" data-act="sw" data-xi="'+xi+'" data-si="'+si+'" aria-label="'+(run?'Stop stopwatch':'Start stopwatch')+'">'+(run?'<span id="sw-lbl">0</span>':ic('timer',16))+'</button></div>';cols+=' 112px';
@@ -1100,7 +1103,7 @@ function exBlock(ex,xi){
   const heads=colHeads(ex);
   const rp=S.settings.rpe;
   let cols='34px minmax(52px,1fr)';
-  if(heads.length===2)cols+=' 64px 56px';else cols+=ex.ty==='dur'?' 112px':' 76px';
+  if(ex.xid==='farmwalk'&&ex.ty==='dur')cols+=' 64px minmax(112px,1fr)';else if(heads.length===2)cols+=' 64px 56px';else cols+=ex.ty==='dur'?' 112px':' 76px';
   if(rp)cols+=' 44px';cols+=' 42px';
   const hd='<div class="srow head" style="grid-template-columns:'+cols+'"><span>Set</span><span>Previous</span>'+heads.map(h=>'<span>'+esc(h)+'</span>').join('')+(rp?'<span>RPE</span>':'')+'<span></span></div>';
   const tgt=ex.rmax?'<span class="tgt">Target '+ex.sets.length+'×'+(ex.rmin===ex.rmax?ex.rmax:ex.rmin+'–'+ex.rmax)+(ex.ty==='dur'?' s':'')+(ex.un?' per side':'')+'</span>':(ex.un?'<span class="tgt">Per side</span>':'');
@@ -1372,6 +1375,16 @@ async function syncAwake(){
   wlBusy=false;
 }
 
+// Stopwatch uses wall-clock time, so an iPhone screen dim or brief app switch
+// doesn't cause interval drift. It records elapsed whole seconds in the set.
+function stopSW(){
+  if(!S.sw||!S.cur)return;
+  const sw=S.sw;S.sw=null;
+  const ex=S.cur.exs[sw.xi],set=ex&&ex.sets[sw.si];
+  if(set)set.s=Math.max(1,Math.round((Date.now()-sw.t0)/1000));
+  saveActive();
+}
+
 /* ================= workout lifecycle ================= */
 const defaultTitle=ms=>{const h=new Date(ms).getHours();return (h<12?'Morning':h<17?'Afternoon':'Evening')+' workout';};
 function saveActive(){
@@ -1481,10 +1494,14 @@ const ACT={
  },
  done(el){
   const xi=+el.dataset.xi,si=+el.dataset.si,c=S.cur,ex=c.exs[xi],s=ex.sets[si];
+  // One-tap finish: checking a timed set stops the running stopwatch and records seconds.
+  if(!s.done&&S.sw&&S.sw.xi===xi&&S.sw.si===si)stopSW();
   if(s.done){s.done=false;recomputePRs(c);}
   else{
     const ps=ex.sets[si-1];
-    if(ex.ty==='dur'){if(s.s==null&&s.ph!=null)s.s=s.ph;if(!s.s){toast('Enter the seconds first');return;}}
+    if(ex.ty==='dur'){if(s.s==null&&s.ph!=null)s.s=s.ph;if(!s.s){toast('Enter the seconds first');return;}
+      if(ex.xid==='farmwalk'&&s.w==null&&ps&&ps.w!=null)s.w=ps.w;
+    }
     else{if(s.r==null)s.r=s.ph!=null?s.ph:(ps&&ps.r!=null?ps.r:null);if(!s.r){toast('Enter reps first');return;}}
     if(s.w==null&&ps&&ps.w!=null&&ex.ty!=='bw'&&ex.ty!=='dur')s.w=ps.w;
     const before=prFlags(c);s.done=true;recomputePRs(c);if(!c.past){announcePR(c,before);startRest(ex,s,xi);}
@@ -1493,9 +1510,13 @@ const ACT={
  },
  sw(el){
   const xi=+el.dataset.xi,si=+el.dataset.si;
-  if(S.sw&&S.sw.xi===xi&&S.sw.si===si){S.cur.exs[xi].sets[si].s=Math.max(1,Math.round((Date.now()-S.sw.t0)/1000));S.sw=null;saveActive();}
-  else S.sw={xi:xi,si:si,t0:Date.now()};
-  render();
+  if(S.sw){
+    // Save the running set before starting a different one, so elapsed time isn't lost.
+    const wasSame=S.sw.xi===xi&&S.sw.si===si;
+    stopSW();
+    if(!wasSame)S.sw={xi:xi,si:si,t0:Date.now()};
+  }else S.sw={xi:xi,si:si,t0:Date.now()};
+  saveActive();render();
  },
  setmenu(el){S.sheet={t:'setmenu',xi:+el.dataset.xi,si:+el.dataset.si};render();},
  settype(el){const sh=S.sheet;S.cur.exs[sh.xi].sets[sh.si].t=el.dataset.v;recomputePRs(S.cur);S.sheet=null;saveActive();render();},
